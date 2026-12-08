@@ -1,10 +1,12 @@
-# This workflow will build a .NET project
+# This workflow will build, test and publish the .NET project (native AOT).
 # For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-net
 
 name: .NET
 
 on:
   push:
+    branches: [ "main" ]
+  pull_request:
     branches: [ "main" ]
 
 jobs:
@@ -17,10 +19,12 @@ jobs:
     - name: Setup .NET
       uses: actions/setup-dotnet@v4
       with:
-        dotnet-version: 9.0.x
+        dotnet-version: 11.0.x
     - name: Restore dependencies
-      run: dotnet restore
+      run: dotnet restore clausndk.services.dnslookup.slnx
     - name: Build
-      run: dotnet build --no-restore
+      run: dotnet build clausndk.services.dnslookup.slnx --no-restore -c Release
     - name: Test
-      run: dotnet test --no-build --verbosity normal
+      run: dotnet test clausndk.services.dnslookup.slnx --no-build -c Release --verbosity normal
+    - name: Publish (native AOT)
+      run: dotnet publish clausndk.services.dnslookup.web -c Release -r linux-x64
