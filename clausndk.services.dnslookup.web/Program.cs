@@ -1,30 +1,45 @@
-using DnsClient;
-using System.Net;
+using clausndk.services.dnslookup.web;
+using clausndk.services.dnslookup.web.Services;
 
-var rootServers = new List<string> { 
-        "198.41.0.4", "170.247.170.2", "192.33.4.12", "199.7.91.13", "192.203.230.10", "192.5.5.241", "192.112.36.4", "198.97.190.53", "192.36.148.17", "192.58.128.30", "193.0.14.129", "199.7.83.42", "202.12.27.33",
-        "2001:500:2::c"
-    }
-    .Select(ip => NameServer.ToNameServer(IPAddress.Parse(ip)))
-    .ToArray();
-		
-var options = new LookupClientOptions(rootServers)
-{
-    UseCache = false,
-    UseRandomNameServer = true,
-    AutoResolveNameServers = false,
-    Recursion = false,
-    Retries = 3,
-    Timeout = TimeSpan.FromSeconds(5)
-};
-var client = new LookupClient(options);
+var builder = WebApplication.CreateBuilder(args);
 
-var builder = WebApplication.CreateSlimBuilder(args);
-builder.Services.AddSingleton<ILookupClient>(client);
-builder.Services.AddControllers();
+builder.Services.AddSingleton<IterativeDnsResolver>();
+builder.Services.ConfigureHttpJsonOptions(options =>
+    options.SerializerOptions.TypeInfoResolver = AppJsonContext.Default);
 
 var app = builder.Build();
-app.UseRouting();
-app.UseEndpoints(erb => erb.MapControllers());
 
-await app.RunAsync();
+app.UseDefaultFiles();
+app.UseStaticFiles();
+
+var supportedTypes = new[] { "A", "AAAA", "CNAME", "MX", "NS", "TXT", "SOA", "PTR" };
+
+app.MapGet("api/dns/lookup", async (IterativeDnsResolver resolver, string? name, string? type, HttpContext ctx) =>
+{
+    if (string.IsNullOrWhiteSpace(name) || Uri.CheckHostName(name.TrimEnd('.')) == UriHostNameType.Unknown)
+    {
+        return Results.BadRequest(new ErrorResponse("A valid host name is required."));
+    }
+
+    var queryType = (type ?? "A").ToUpperInvariant();
+    if (!supportedTypes.Contains(queryType))
+    {
+        return Results.BadRequest(new ErrorResponse($"Unsupported record type '{queryType}'. Supported: {string.Join(", ", supportedTypes)}."));
+    }
+
+    try
+    {
+        var result = await resolver.ResolveAsync(name, queryType, ctx.RequestAborted);
+        return Results.Ok(result);
+    }
+    catch (ArgumentException ex)
+    {
+        return Results.BadRequest(new ErrorResponse(ex.Message));
+    }
+    catch (DnsClient.DnsResponseException)
+    {
+        return Results.Json(new ErrorResponse("No DNS server responded for this query."), statusCode: 502);
+    }
+});
+
+app.Run();
