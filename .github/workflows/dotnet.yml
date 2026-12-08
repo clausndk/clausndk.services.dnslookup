@@ -6,6 +6,8 @@ name: .NET
 on:
   push:
     branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
 
 jobs:
   build:
@@ -18,9 +20,16 @@ jobs:
       uses: actions/setup-dotnet@v4
       with:
         dotnet-version: 9.0.x
+    - name: Cache NuGet packages
+      uses: actions/cache@v4
+      with:
+        path: ~/.nuget/packages
+        key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+        restore-keys: |
+          nuget-${{ runner.os }}-
     - name: Restore dependencies
-      run: dotnet restore
+      run: dotnet restore clausndk.services.dnslookup.slnx
     - name: Build
-      run: dotnet build --no-restore
+      run: dotnet build clausndk.services.dnslookup.slnx --no-restore -c Release
     - name: Test
-      run: dotnet test --no-build --verbosity normal
+      run: dotnet test clausndk.services.dnslookup.slnx --no-build -c Release --verbosity normal
